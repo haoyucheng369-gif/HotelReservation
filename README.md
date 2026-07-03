@@ -1,85 +1,95 @@
 # Hotel Reservation
 
-Hotel Reservation is a .NET backend for a hotel room reservation module. It is built around Hexagonal Architecture, Tactical DDD, CQRS, MediatR, EF Core, automated tests, and production-oriented boundaries.
+Hotel Reservation is a .NET backend for a hotel room reservation module. The codebase is structured around Hexagonal Architecture, Tactical DDD, CQRS, MediatR, controller-based Web APIs, and automated tests.
 
-The system focuses on the reservation workflow: searching availability, creating reservations, confirming reservations, cancelling reservations, and preventing overlapping bookings for the same room.
+The current module supports room availability search, reservation creation, confirmation, cancellation, and overlap prevention for bookings on the same room.
 
-## Core Capabilities
+## Capabilities
 
-- Search available rooms for a date range.
+- Search available rooms by date range.
 - Create, confirm, and cancel reservations.
-- Reject overlapping reservations for the same room.
-- Keep business rules inside the core domain and use cases.
-- Access infrastructure through ports and adapters.
-- Cover domain, use case, and integration behavior with automated tests.
+- Prevent overlapping active reservations for the same room.
+- Keep business rules in the domain model and use case layer.
+- Isolate infrastructure behind ports and adapters.
+- Verify behavior with domain, use case, and API integration tests.
 
 ## Architecture
 
 ```mermaid
-flowchart TB
-    API[Web API Adapter]
-    Core[Core Domain + Use Cases]
-    Persistence[Persistence Adapter]
-    Notifications[Notifications Adapter]
-    Bootstrapper[Bootstrapper]
+flowchart LR
+    WebApi[Driving Adapter<br/>Web API Controllers]
+    Core[Core<br/>Domain + Use Cases + Ports]
+    Persistence[Driven Adapter<br/>InMemory Persistence]
+    Notifications[Driven Adapter<br/>Notifications]
 
-    API --> Core
-    Bootstrapper --> Core
-    Bootstrapper --> Persistence
-    Bootstrapper --> Notifications
-    Persistence -. implements ports .-> Core
-    Notifications -. implements ports .-> Core
+    WebApi -->|commands / queries| Core
+    Core -->|ports| Persistence
+    Core -->|ports| Notifications
 ```
 
-The core owns the business model and application ports. Adapters depend on the core; the core does not depend on ASP.NET Core, EF Core, persistence, or notification implementations.
+The core owns the business model, use cases, and port interfaces. Adapters depend on the core and provide technical entry points or implementations. The core does not depend on ASP.NET Core, persistence, or notification infrastructure.
+
+## Request Flow
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Controller
+    participant MediatR
+    participant Handler
+    participant Domain
+    participant Adapter
+
+    Client->>Controller: POST /reservations
+    Controller->>MediatR: CreateReservationCommand
+    MediatR->>Handler: Handle(command)
+    Handler->>Adapter: Load room and check overlap
+    Handler->>Domain: Reservation.Create(...)
+    Domain-->>Handler: Reservation aggregate
+    Handler->>Adapter: Save reservation
+    Handler-->>Controller: ReservationId
+    Controller-->>Client: 201 Created
+```
 
 ## Reservation Lifecycle
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: create reservation
+    [*] --> Pending: create
     Pending --> Confirmed: confirm
     Pending --> Cancelled: cancel
     Confirmed --> Cancelled: cancel
     Cancelled --> [*]
 ```
 
-## Business Rules
-
-- Check-out must be after check-in.
-- Adjacent date ranges are allowed.
-- Overlapping reservations for the same room are rejected.
-- A new reservation starts as pending.
-- Pending reservations can be confirmed or cancelled.
-- Confirmed reservations can be cancelled.
-- Cancelled reservations cannot be confirmed or cancelled again.
-
 ## Project Structure
 
 ```text
 src/
-  HotelReservation.Core                    domain model, use cases, ports
-  HotelReservation.Adapter.WebApi          HTTP adapter and OpenAPI surface
-  HotelReservation.Adapter.Persistence     EF Core persistence adapter
-  HotelReservation.Adapter.Notifications   notification adapter
-  HotelReservation.Bootstrapper            composition root
+  HotelReservation.Core                    Domain model, use cases, ports
+  HotelReservation.Adapter.WebApi          HTTP API adapter and Swagger surface
+  HotelReservation.Adapter.Persistence     InMemory persistence adapter
+  HotelReservation.Adapter.Notifications   Notification adapter boundary
+  HotelReservation.Bootstrapper            Dependency injection composition
+
 tests/
-  HotelReservation.Core.Tests
-  HotelReservation.UseCases.Tests
-  HotelReservation.Integration.Tests
+  HotelReservation.Core.Tests              Domain behavior
+  HotelReservation.UseCases.Tests          Command/query handler behavior
+  HotelReservation.Integration.Tests       API pipeline behavior
 ```
 
 ## Domain Model
 
-| Type | Examples |
+| Concept | Implementation |
 | --- | --- |
-| Value objects | `DateRange`, `GuestInfo`, `Money` |
-| Entities | `Room`, `Reservation` |
 | Aggregate root | `Reservation` |
+| Entity | `Room` |
+| Value objects | `DateRange`, `GuestInfo` |
+| Strongly typed IDs | `ReservationId`, `RoomId`, `GuestId`, `HotelId` |
 | Domain events | `ReservationCreatedEvent`, `ReservationConfirmedEvent`, `ReservationCancelledEvent` |
 | Ports | `IReservationRepository`, `IRoomRepository`, `IClock`, `INotificationSender` |
 
-## CQRS
+## Use Cases
 
 Commands:
 
@@ -90,11 +100,31 @@ Commands:
 Queries:
 
 - `SearchAvailableRoomsQuery`
-- `GetReservationByIdQuery`
 
-## Verify
+## API
+
+Run the Web API:
 
 ```powershell
-dotnet build HotelReservation.slnx
-dotnet test HotelReservation.slnx
+dotnet run --project .\src\HotelReservation.Adapter.WebApi\HotelReservation.Adapter.WebApi.csproj --launch-profile http
+```
+
+Swagger UI:
+
+```text
+http://localhost:5167/swagger
+```
+
+Main endpoints:
+
+- `GET /rooms/available`
+- `POST /reservations`
+- `POST /reservations/{reservationId}/confirm`
+- `POST /reservations/{reservationId}/cancel`
+
+## Verification
+
+```powershell
+dotnet build .\HotelReservation.slnx
+dotnet test .\HotelReservation.slnx
 ```
