@@ -10,6 +10,7 @@ The current module supports room availability search, reservation creation, conf
 - Create, confirm, and cancel reservations.
 - Prevent overlapping active reservations for the same room.
 - Keep business rules in the domain model and use case layer.
+- Publish domain events after reservation state changes.
 - Isolate infrastructure behind ports and adapters.
 - Verify behavior with domain, use case, and API integration tests.
 
@@ -39,6 +40,7 @@ sequenceDiagram
     participant Handler
     participant Domain
     participant Adapter
+    participant Events
 
     Client->>Controller: POST /reservations
     Controller->>MediatR: CreateReservationCommand
@@ -47,9 +49,32 @@ sequenceDiagram
     Handler->>Domain: Reservation.Create(...)
     Domain-->>Handler: Reservation aggregate
     Handler->>Adapter: Save reservation
+    Handler->>Events: Dispatch ReservationCreatedEvent
     Handler-->>Controller: ReservationId
     Controller-->>Client: 201 Created
 ```
+
+## Domain Events
+
+Reservation state changes record domain events on the aggregate. Use case handlers save the aggregate, dispatch its pending events through MediatR, and then clear them to avoid duplicate publication.
+
+```mermaid
+flowchart LR
+    Reservation[Reservation Aggregate]
+    Dispatcher[IDomainEventDispatcher]
+    MediatR[MediatR Publish]
+    Logging[ReservationCreatedLoggingHandler]
+    Notification[ReservationCreatedNotificationHandler]
+    Sender[INotificationSender]
+
+    Reservation -->|ReservationCreatedEvent| Dispatcher
+    Dispatcher --> MediatR
+    MediatR --> Logging
+    MediatR --> Notification
+    Notification --> Sender
+```
+
+This is in-process publish/subscribe. It decouples the use case from follow-up actions such as logging and notifications. Cross-process delivery can be added later through another adapter, such as an outbox or message broker publisher.
 
 ## Reservation Lifecycle
 
@@ -87,7 +112,7 @@ tests/
 | Value objects | `DateRange`, `GuestInfo` |
 | Strongly typed IDs | `ReservationId`, `RoomId`, `GuestId`, `HotelId` |
 | Domain events | `ReservationCreatedEvent`, `ReservationConfirmedEvent`, `ReservationCancelledEvent` |
-| Ports | `IReservationRepository`, `IRoomRepository`, `IClock`, `INotificationSender` |
+| Ports | `IReservationRepository`, `IRoomRepository`, `IClock`, `IDomainEventDispatcher`, `INotificationSender` |
 
 ## Use Cases
 

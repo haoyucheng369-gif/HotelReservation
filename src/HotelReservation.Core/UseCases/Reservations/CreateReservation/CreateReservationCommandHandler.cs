@@ -10,7 +10,8 @@ namespace HotelReservation.Core.UseCases.Reservations.CreateReservation;
 public sealed class CreateReservationCommandHandler(
     IRoomRepository roomRepository,
     IReservationRepository reservationRepository,
-    IClock clock) : IRequestHandler<CreateReservationCommand, Result<ReservationId>>
+    IClock clock,
+    IDomainEventDispatcher domainEventDispatcher) : IRequestHandler<CreateReservationCommand, Result<ReservationId>>
 {
     public async Task<Result<ReservationId>> Handle(
         CreateReservationCommand request,
@@ -47,6 +48,8 @@ public sealed class CreateReservationCommandHandler(
 
         await reservationRepository.AddAsync(reservation, cancellationToken);
         await reservationRepository.SaveChangesAsync(cancellationToken);
+        await domainEventDispatcher.DispatchAsync(reservation.DomainEvents, cancellationToken);
+        reservation.ClearDomainEvents();
 
         return Result<ReservationId>.Success(reservationId);
     }

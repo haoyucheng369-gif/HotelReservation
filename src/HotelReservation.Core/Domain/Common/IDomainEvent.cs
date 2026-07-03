@@ -1,6 +1,8 @@
+using MediatR;
+
 namespace HotelReservation.Core.Domain.Common;
 
-public interface IDomainEvent
+public interface IDomainEvent : INotification
 {
     DateTimeOffset OccurredAt { get; }
 }

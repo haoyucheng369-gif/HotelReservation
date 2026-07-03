@@ -13,7 +13,7 @@ public class CancelReservationCommandHandlerTests
     public async Task Handle_ShouldFail_WhenReservationDoesNotExist()
     {
         var repository = new FakeReservationRepository();
-        var handler = new CancelReservationCommandHandler(repository);
+        var handler = new CancelReservationCommandHandler(repository, new FakeDomainEventDispatcher());
         var command = new CancelReservationCommand(new ReservationId(Guid.NewGuid()));
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -29,7 +29,7 @@ public class CancelReservationCommandHandlerTests
         var reservation = CreateReservation();
         reservation.Cancel();
         var repository = new FakeReservationRepository(reservation);
-        var handler = new CancelReservationCommandHandler(repository);
+        var handler = new CancelReservationCommandHandler(repository, new FakeDomainEventDispatcher());
         var command = new CancelReservationCommand(reservation.Id);
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -44,7 +44,8 @@ public class CancelReservationCommandHandlerTests
     {
         var reservation = CreateReservation();
         var repository = new FakeReservationRepository(reservation);
-        var handler = new CancelReservationCommandHandler(repository);
+        var domainEventDispatcher = new FakeDomainEventDispatcher();
+        var handler = new CancelReservationCommandHandler(repository, domainEventDispatcher);
         var command = new CancelReservationCommand(reservation.Id);
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -52,6 +53,9 @@ public class CancelReservationCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(ReservationStatus.Cancelled, reservation.Status);
         Assert.True(repository.SaveChangesWasCalled);
+        var domainEvent = Assert.Single(domainEventDispatcher.DispatchedEvents);
+        Assert.IsType<ReservationCancelledEvent>(domainEvent);
+        Assert.Empty(reservation.DomainEvents);
     }
 
     [Fact]
@@ -59,8 +63,10 @@ public class CancelReservationCommandHandlerTests
     {
         var reservation = CreateReservation();
         reservation.Confirm();
+        reservation.ClearDomainEvents();
         var repository = new FakeReservationRepository(reservation);
-        var handler = new CancelReservationCommandHandler(repository);
+        var domainEventDispatcher = new FakeDomainEventDispatcher();
+        var handler = new CancelReservationCommandHandler(repository, domainEventDispatcher);
         var command = new CancelReservationCommand(reservation.Id);
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -68,16 +74,22 @@ public class CancelReservationCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(ReservationStatus.Cancelled, reservation.Status);
         Assert.True(repository.SaveChangesWasCalled);
+        var domainEvent = Assert.Single(domainEventDispatcher.DispatchedEvents);
+        Assert.IsType<ReservationCancelledEvent>(domainEvent);
+        Assert.Empty(reservation.DomainEvents);
     }
 
     private static Reservation CreateReservation()
     {
-        return Reservation.Create(
+        var reservation = Reservation.Create(
             new ReservationId(Guid.NewGuid()),
             new RoomId(Guid.NewGuid()),
             new GuestInfo("Haoyu", "Cheng", "guest@example.com"),
             new DateRange(new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 5)),
             new DateTimeOffset(2026, 7, 1, 10, 0, 0, TimeSpan.Zero));
+
+        reservation.ClearDomainEvents();
+        return reservation;
     }
 
     private sealed class FakeReservationRepository : IReservationRepository
@@ -116,6 +128,19 @@ public class CancelReservationCommandHandlerTests
         public Task SaveChangesAsync(CancellationToken cancellationToken)
         {
             SaveChangesWasCalled = true;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeDomainEventDispatcher : IDomainEventDispatcher
+    {
+        public List<IDomainEvent> DispatchedEvents { get; } = [];
+
+        public Task DispatchAsync(
+            IReadOnlyCollection<IDomainEvent> domainEvents,
+            CancellationToken cancellationToken)
+        {
+            DispatchedEvents.AddRange(domainEvents);
             return Task.CompletedTask;
         }
     }

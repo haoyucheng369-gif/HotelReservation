@@ -4,7 +4,7 @@ namespace HotelReservation.Core.Ports;
 
 public interface INotificationSender
 {
-    Task SendReservationConfirmedAsync(
-        Reservation reservation,
+    Task SendReservationCreatedAsync(
+        ReservationCreatedEvent domainEvent,
         CancellationToken cancellationToken);
 }

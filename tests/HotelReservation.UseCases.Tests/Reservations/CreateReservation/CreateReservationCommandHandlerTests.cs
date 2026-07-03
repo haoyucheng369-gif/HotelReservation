@@ -15,7 +15,8 @@ public class CreateReservationCommandHandlerTests
     {
         var roomRepository = new FakeRoomRepository();
         var reservationRepository = new FakeReservationRepository();
-        var handler = CreateHandler(roomRepository, reservationRepository);
+        var domainEventDispatcher = new FakeDomainEventDispatcher();
+        var handler = CreateHandler(roomRepository, reservationRepository, domainEventDispatcher: domainEventDispatcher);
         var command = CreateCommand();
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -53,7 +54,12 @@ public class CreateReservationCommandHandlerTests
         var roomRepository = new FakeRoomRepository();
         roomRepository.Add(CreateRoom(roomId));
         var reservationRepository = new FakeReservationRepository();
-        var handler = CreateHandler(roomRepository, reservationRepository, now);
+        var domainEventDispatcher = new FakeDomainEventDispatcher();
+        var handler = CreateHandler(
+            roomRepository,
+            reservationRepository,
+            now,
+            domainEventDispatcher);
         var command = CreateCommand(roomId);
 
         var result = await handler.Handle(command, CancellationToken.None);
@@ -66,17 +72,22 @@ public class CreateReservationCommandHandlerTests
         Assert.Equal(ReservationStatus.Pending, reservation.Status);
         Assert.Equal(now, reservation.CreatedAt);
         Assert.True(reservationRepository.SaveChangesWasCalled);
+        var domainEvent = Assert.Single(domainEventDispatcher.DispatchedEvents);
+        Assert.IsType<ReservationCreatedEvent>(domainEvent);
+        Assert.Empty(reservation.DomainEvents);
     }
 
     private static CreateReservationCommandHandler CreateHandler(
         IRoomRepository roomRepository,
         IReservationRepository reservationRepository,
-        DateTimeOffset? now = null)
+        DateTimeOffset? now = null,
+        IDomainEventDispatcher? domainEventDispatcher = null)
     {
         return new CreateReservationCommandHandler(
             roomRepository,
             reservationRepository,
-            new FixedClock(now ?? new DateTimeOffset(2026, 7, 1, 10, 0, 0, TimeSpan.Zero)));
+            new FixedClock(now ?? new DateTimeOffset(2026, 7, 1, 10, 0, 0, TimeSpan.Zero)),
+            domainEventDispatcher ?? new FakeDomainEventDispatcher());
     }
 
     private static CreateReservationCommand CreateCommand(RoomId? roomId = null)
@@ -159,5 +170,18 @@ public class CreateReservationCommandHandlerTests
     private sealed class FixedClock(DateTimeOffset utcNow) : IClock
     {
         public DateTimeOffset UtcNow { get; } = utcNow;
+    }
+
+    private sealed class FakeDomainEventDispatcher : IDomainEventDispatcher
+    {
+        public List<IDomainEvent> DispatchedEvents { get; } = [];
+
+        public Task DispatchAsync(
+            IReadOnlyCollection<IDomainEvent> domainEvents,
+            CancellationToken cancellationToken)
+        {
+            DispatchedEvents.AddRange(domainEvents);
+            return Task.CompletedTask;
+        }
     }
 }

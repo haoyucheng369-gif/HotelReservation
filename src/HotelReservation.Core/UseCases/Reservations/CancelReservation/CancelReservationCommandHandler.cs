@@ -5,7 +5,8 @@ using MediatR;
 namespace HotelReservation.Core.UseCases.Reservations.CancelReservation;
 
 public sealed class CancelReservationCommandHandler(
-    IReservationRepository reservationRepository)
+    IReservationRepository reservationRepository,
+    IDomainEventDispatcher domainEventDispatcher)
     : IRequestHandler<CancelReservationCommand, Result>
 {
     public async Task<Result> Handle(
@@ -31,6 +32,8 @@ public sealed class CancelReservationCommandHandler(
         }
 
         await reservationRepository.SaveChangesAsync(cancellationToken);
+        await domainEventDispatcher.DispatchAsync(reservation.DomainEvents, cancellationToken);
+        reservation.ClearDomainEvents();
 
         return Result.Success();
     }
