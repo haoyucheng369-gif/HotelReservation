@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/HotelReservation.Adapter.Notifications/HotelReservation.Adapter.Notifications.csproj" />
     <Project Path="src/HotelReservation.Adapter.Persistence/HotelReservation.Adapter.Persistence.csproj" />
     <Project Path="src/HotelReservation.Adapter.WebApi/HotelReservation.Adapter.WebApi.csproj" />
     <Project Path="src/HotelReservation.Bootstrapper/HotelReservation.Bootstrapper.csproj" />
