@@ -1,6 +1,6 @@
 # Hotel Reservation
 
-Hotel Reservation is a .NET backend for a hotel room reservation module. The codebase is structured around Hexagonal Architecture, Tactical DDD, CQRS, MediatR, controller-based Web APIs, and automated tests.
+Hotel Reservation is a .NET backend for a hotel room reservation module. The codebase is structured around Hexagonal Architecture, Tactical DDD, CQRS, MediatR, in-process domain events, in-memory adapters, controller-based Web APIs, and automated tests.
 
 The current module supports room availability search, reservation creation, confirmation, cancellation, and overlap prevention for bookings on the same room.
 
